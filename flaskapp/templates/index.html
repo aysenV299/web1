@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Лабораторная работа № 1 — Изменение контраста (Вариант 2)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container py-4">
+    <h1 class="mb-3">Изменение контраста изображения</h1>
+    <p class="text-muted">Лабораторная работа № 1, вариант 2. Загрузите изображение, задайте коэффициент контраста и пройдите проверку reCAPTCHA.</p>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="POST" enctype="multipart/form-data">
+                {{ form.hidden_tag() }}
+
+                <div class="mb-3">
+                    {{ form.upload.label(class="form-label fw-semibold") }}
+                    {{ form.upload(class="form-control") }}
+                    {% for error in form.upload.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    {{ form.contrast.label(class="form-label fw-semibold") }}
+                    {{ form.contrast(class="form-control", step="0.1") }}
+                    {% for error in form.contrast.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    {{ form.recaptcha }}
+                    {% for error in form.recaptcha.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                {{ form.submit(class="btn btn-primary") }}
+            </form>
+        </div>
+    </div>
+
+    {% if result %}
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header fw-semibold">Исходное изображение</div>
+                <div class="card-body text-center">
+                    <img src="data:image/png;base64,{{ result.original_img }}"
+                         class="img-fluid rounded mb-3" alt="Исходное изображение">
+                    <img src="data:image/png;base64,{{ result.original_hist }}"
+                         class="img-fluid" alt="Гистограмма исходного изображения">
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header fw-semibold">
+                    Результат (контраст ×{{ "%.2f"|format(contrast_value) }})
+                </div>
+                <div class="card-body text-center">
+                    <img src="data:image/png;base64,{{ result.processed_img }}"
+                         class="img-fluid rounded mb-3" alt="Обработанное изображение">
+                    <img src="data:image/png;base64,{{ result.processed_hist }}"
+                         class="img-fluid" alt="Гистограмма обработанного изображения">
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+</body>
+</html>
