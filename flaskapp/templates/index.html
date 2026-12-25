@@ -32,6 +32,11 @@
                     {% endfor %}
                 </div>
 
+                <div class="form-check mb-3">
+                    {{ form.add_timestamp(class="form-check-input") }}
+                    {{ form.add_timestamp.label(class="form-check-label") }}
+                </div>
+
                 <div class="mb-3">
                     {{ form.recaptcha }}
                     {% for error in form.recaptcha.errors %}

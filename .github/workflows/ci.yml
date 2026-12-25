@@ -14,6 +14,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run Gunicorn & client test
+        env:
+          SECRET_KEY: 'ci-test-ephemeral-key'
+          RECAPTCHA_PUBLIC_KEY: 'ci-test-public-key'
+          RECAPTCHA_PRIVATE_KEY: 'ci-test-private-key'
         run: |
           chmod +x ./flaskapp/st.sh
           cd flaskapp

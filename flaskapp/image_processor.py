@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime
 from io import BytesIO
 
 import matplotlib
@@ -6,7 +7,84 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont, UnidentifiedImageError
+
+ALLOWED_IMAGE_FORMATS = ('JPEG', 'PNG')
+
+
+class InvalidImageError(ValueError):
+    """Исключение при загрузке повреждённого файла или файла неподдерживаемого формата."""
+
+
+def validate_image_stream(file_stream) -> None:
+    """Проверяет реальное содержимое файла (сигнатуру и структуру изображения)."""
+    try:
+        file_stream.seek(0)
+        with Image.open(file_stream) as img:
+            if img.format not in ALLOWED_IMAGE_FORMATS:
+                raise InvalidImageError(
+                    'Файл не является корректным изображением формата JPEG или PNG.'
+                )
+            img.verify()
+    except InvalidImageError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise InvalidImageError(
+            'Не удалось прочитать изображение: файл повреждён или имеет подменённое расширение.'
+        ) from exc
+    finally:
+        file_stream.seek(0)
+
+
+def _load_font(font_size: int):
+    """Загружает масштабируемый шрифт TrueType с резервным вариантом."""
+    font_candidates = (
+        'DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        'arial.ttf',
+        'C:/Windows/Fonts/arial.ttf',
+    )
+    for path in font_candidates:
+        try:
+            return ImageFont.truetype(path, size=font_size)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=font_size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _add_timestamp(img: Image.Image) -> Image.Image:
+    """Наносит метку текущей даты и времени в правый нижний угол изображения."""
+    timestamp_text = datetime.now().strftime('%d.%m.%Y %H:%M:%S')
+    base = img.convert('RGBA')
+    overlay = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    font_size = max(14, min(base.width, base.height) // 22)
+    font = _load_font(font_size)
+
+    bbox = draw.textbbox((0, 0), timestamp_text, font=font)
+    text_w = bbox[2] - bbox[0]
+    text_h = bbox[3] - bbox[1]
+
+    padding = max(8, font_size // 2)
+    margin = max(10, min(base.width, base.height) // 40)
+
+    x = max(margin, base.width - text_w - padding * 2 - margin)
+    y = max(margin, base.height - text_h - padding * 2 - margin)
+
+    rect = (x, y, x + text_w + padding * 2, y + text_h + padding * 2)
+    draw.rectangle(rect, fill=(0, 0, 0, 170))
+    draw.text(
+        (x + padding - bbox[0], y + padding - bbox[1]),
+        timestamp_text,
+        font=font,
+        fill=(255, 255, 255, 255),
+    )
+
+    return Image.alpha_composite(base, overlay).convert('RGB')
 
 
 def _image_to_base64(img: Image.Image) -> str:
@@ -43,22 +121,39 @@ def _build_color_histogram(img: Image.Image, title: str) -> str:
 
     buffer = BytesIO()
     fig.savefig(buffer, format='png')
-    plt.close(fig)  # Освобождаем память после сохранения графика
+    plt.close(fig)
     return base64.b64encode(buffer.getvalue()).decode('utf-8')
 
 
-def process_contrast_image(file_stream, contrast_factor: float) -> dict:
+def process_contrast_image(
+    file_stream,
+    contrast_factor: float,
+    add_timestamp: bool = False,
+) -> dict:
     """
-    Изменяет контраст изображения и формирует графики распределения цветов.
-    contrast_factor = 1.0 — исходное изображение;
-    < 1.0 — уменьшение контраста; > 1.0 — увеличение контраста.
+    Изменяет контраст изображения, при необходимости добавляет метку времени
+    и формирует графики распределения цветов (RGB).
     """
-    # Открываем изображение и приводим к формату RGB (убираем альфа-канал PNG/RGBA)
-    original_img = Image.open(file_stream).convert('RGB')
+    try:
+        file_stream.seek(0)
+        with Image.open(file_stream) as opened_img:
+            if opened_img.format not in ALLOWED_IMAGE_FORMATS:
+                raise InvalidImageError(
+                    'Неподдерживаемый формат файла. Загрузите JPEG или PNG.'
+                )
+            original_img = opened_img.convert('RGB')
+    except InvalidImageError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise InvalidImageError(
+            'Не удалось открыть изображение: файл повреждён или не является картинкой.'
+        ) from exc
 
-    # Изменяем контраст с помощью Pillow
     enhancer = ImageEnhance.Contrast(original_img)
     processed_img = enhancer.enhance(contrast_factor)
+
+    if add_timestamp:
+        processed_img = _add_timestamp(processed_img)
 
     return {
         'original_img': _image_to_base64(original_img),
